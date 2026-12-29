@@ -2,52 +2,30 @@
  * Phase 3: Single-Screen Responsive Canvas View.
  */
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/canvas.js';
+import { renderJungleEnvironment } from '../game/environment.js';
 import { el } from '../utils/dom.js';
 
-function drawStagePreview(ctx) {
+function drawStagePreview(ctx, timeSec = 0) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  renderJungleEnvironment(ctx, timeSec);
 
-  // Subtle background
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-  // Grid lines
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-  ctx.lineWidth = 1;
-  const step = 40;
-  for (let x = step; x < LOGICAL_WIDTH; x += step) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, LOGICAL_HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = step; y < LOGICAL_HEIGHT; y += step) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(LOGICAL_WIDTH, y);
-    ctx.stroke();
-  }
-
-  // Center Periscope Reticle
+  // Subtle Periscope Reticle Overlay
   const cx = LOGICAL_WIDTH / 2;
   const cy = LOGICAL_HEIGHT / 2;
 
-  ctx.strokeStyle = '#14b8a6';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#38bdf8';
+  ctx.save();
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 48, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = '#f1f5f9';
-  ctx.font = '600 18px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Chameleon Periscope — Canvas Ready (960×540)', cx, cy + 92);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function renderGameView() {
@@ -63,17 +41,27 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 3 · Responsive 16:9 Canvas'),
-    el('span', { className: 'footer-text' }, 'Desktop & Mobile HiDPI Ready'),
+    el('span', { className: 'badge' }, 'Phase 4 · Chromatic Jungle'),
+    el('span', { className: 'footer-text' }, 'Glowing Vines · Crystals · Atmospheric Lighting'),
   );
 
   const shell = el('section', { className: 'container stage-shell' }, hud, frame);
 
-  // Initialize after DOM attachment
+  // Initialize after DOM attachment and start animation loop
   requestAnimationFrame(() => {
-    setupResponsiveCanvas(canvas, aspectBox, (ctx) => {
-      drawStagePreview(ctx);
-    });
+    const controller = setupResponsiveCanvas(canvas, aspectBox);
+    const startMs = performance.now();
+
+    function frameLoop(now) {
+      if (!document.body.contains(canvas)) {
+        controller.destroy();
+        return;
+      }
+      drawStagePreview(controller.ctx, (now - startMs) / 1000);
+      requestAnimationFrame(frameLoop);
+    }
+
+    requestAnimationFrame(frameLoop);
   });
 
   return shell;
