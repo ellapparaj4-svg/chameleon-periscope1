@@ -31,11 +31,23 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 5 · Player Periscope'),
-    el('span', { className: 'footer-text' }, 'WASD/Arrows: Move · Space/E: Periscope · Q/1-3: Color'),
+    el('span', { className: 'badge' }, 'Phase 6 · Periscope Rotation'),
+    el('span', { className: 'footer-text' }, 'A/D or Arrows: Rotate · Mouse: Aim · Touch: On-Screen Controls'),
   );
 
-  const shell = el('section', { className: 'container stage-shell' }, hud, frame);
+  const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
+  const rotateRightBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope right' }, 'Right ⟳');
+  const periscopeBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Toggle periscope' }, '◎ Scope');
+  const colorBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Shift camouflage color' }, '◈ Color');
+
+  const touchControls = el(
+    'div',
+    { className: 'touch-controls', 'aria-label': 'On-screen touch controls' },
+    el('div', { className: 'touch-group' }, rotateLeftBtn, rotateRightBtn),
+    el('div', { className: 'touch-group' }, periscopeBtn, colorBtn),
+  );
+
+  const shell = el('section', { className: 'container stage-shell' }, hud, frame, touchControls);
 
   // Initialize after DOM attachment and start animation loop
   requestAnimationFrame(() => {
@@ -59,6 +71,9 @@ export function renderGameView() {
         if (action === 'selectAmber') player.color = 'amber';
         if (action === 'selectCobalt') player.color = 'cobalt';
       }
+      if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code)) {
+        pointerPos = null;
+      }
       pressedCodes.add(event.code);
     }
 
@@ -74,6 +89,26 @@ export function renderGameView() {
       pointerPos = controller.clientToLogical(event.clientX, event.clientY);
       player.periscopeExtended = !player.periscopeExtended;
     }
+
+    function bindHoldButton(btn, code) {
+      const start = (e) => {
+        e.preventDefault();
+        pointerPos = null;
+        pressedCodes.add(code);
+      };
+      const end = () => pressedCodes.delete(code);
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointerleave', end);
+      btn.addEventListener('pointercancel', end);
+    }
+
+    bindHoldButton(rotateLeftBtn, 'TouchRotateLeft');
+    bindHoldButton(rotateRightBtn, 'TouchRotateRight');
+    periscopeBtn.addEventListener('click', () => {
+      player.periscopeExtended = !player.periscopeExtended;
+    });
+    colorBtn.addEventListener('click', () => cyclePlayerColor(player));
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);

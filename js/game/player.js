@@ -5,7 +5,7 @@
  */
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './canvas.js';
 import { clampToBounds } from './collision.js';
-import { getMovementVector } from './controls.js';
+import { getMovementVector, getRotationInput } from './controls.js';
 
 export const SPECTRUM_PALETTE = {
   emerald: { primary: '#10b981', glow: 'rgba(16, 185, 129, 0.38)', lens: '#6ee7b7' },
@@ -21,6 +21,7 @@ export function createPlayer() {
     y: LOGICAL_HEIGHT - 120,
     radius: 22,
     baseSpeed: 230,
+    rotationSpeed: 3.2,
     color: 'emerald',
     periscopeExtended: false,
     extendProgress: 0,
@@ -56,11 +57,15 @@ export function updatePlayer(player, dt, pressedCodes, pointerPos = null) {
   const targetExtend = player.periscopeExtended ? 1 : 0;
   player.extendProgress += (targetExtend - player.extendProgress) * Math.min(1, dt * 10);
 
-  // Aim periscope lens toward pointer if available, else movement direction
-  if (pointerPos) {
-    player.aimAngle = Math.atan2(pointerPos.y - (player.y - 26 * player.extendProgress), pointerPos.x - player.x);
-  } else if (move.x !== 0 || move.y !== 0) {
-    player.aimAngle = Math.atan2(move.y, move.x);
+  // Rotate periscope via Arrow keys / A-D / Touch buttons, or aim toward mouse/pointer
+  const rotInput = getRotationInput(pressedCodes);
+  if (rotInput !== 0) {
+    player.aimAngle += rotInput * player.rotationSpeed * dt;
+  } else if (pointerPos) {
+    player.aimAngle = Math.atan2(
+      pointerPos.y - (player.y - 12 - (14 + player.extendProgress * 30)),
+      pointerPos.x - player.x,
+    );
   }
 }
 

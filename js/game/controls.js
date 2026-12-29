@@ -51,3 +51,20 @@ export function getMovementVector(pressedCodes) {
 
   return { x, y };
 }
+
+/**
+ * Resolve periscope rotation direction (-1 = counter-clockwise, +1 = clockwise, 0 = none)
+ * from ArrowLeft/ArrowRight, A/D keys, or on-screen touch buttons.
+ * @param {Set<string>} pressedCodes
+ * @returns {number}
+ */
+export function getRotationInput(pressedCodes) {
+  let dir = 0;
+  if (pressedCodes.has('ArrowLeft') || pressedCodes.has('KeyA') || pressedCodes.has('TouchRotateLeft')) {
+    dir -= 1;
+  }
+  if (pressedCodes.has('ArrowRight') || pressedCodes.has('KeyD') || pressedCodes.has('TouchRotateRight')) {
+    dir += 1;
+  }
+  return dir;
+}
