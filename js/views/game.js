@@ -5,6 +5,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/ca
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
+import { createSentries, renderSentries, updateSentries } from '../game/sentry.js';
 import { showToast } from '../components/toast.js';
 import {
   createPlayer,
@@ -14,10 +15,11 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, timeSec) {
+function drawStage(ctx, player, sentries, timeSec) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
+  renderSentries(ctx, sentries, timeSec);
   renderPlayer(ctx, player, timeSec);
 }
 
@@ -34,8 +36,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 8 · Corridor Detection'),
-    el('span', { className: 'footer-text' }, 'Scan with Scope (Space/E) · Enter Safe Glowing Paths'),
+    el('span', { className: 'badge' }, 'Phase 9 · Patrolling Sentries'),
+    el('span', { className: 'footer-text' }, 'Avoid Sentry Cones · Match Zone Pigment for Stealth'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -56,6 +58,7 @@ export function renderGameView() {
   requestAnimationFrame(() => {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
     const player = createPlayer();
+    const sentries = createSentries();
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
@@ -131,8 +134,10 @@ export function renderGameView() {
 
       const dt = Math.min(0.05, (now - lastMs) / 1000);
       lastMs = now;
+      const timeSec = (now - startMs) / 1000;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
+      updateSentries(sentries, player, dt, timeSec);
 
       const entered = checkCorridorEntry(player);
       if (entered && entered.id !== lastCorridorId) {
@@ -146,7 +151,7 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, (now - startMs) / 1000);
+      drawStage(controller.ctx, player, sentries, timeSec);
       requestAnimationFrame(frameLoop);
     }
 
