@@ -12,6 +12,7 @@ export const APP_CONFIG = {
 
 export const NAV_ITEMS = [
   { label: 'Home', path: '/' },
+  { label: 'Play', path: '/play' },
   { label: 'Explore', path: '/explore' },
   { label: 'Settings', path: '/settings' },
 ];
