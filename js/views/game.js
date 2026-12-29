@@ -2,30 +2,20 @@
  * Phase 3: Single-Screen Responsive Canvas View.
  */
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/canvas.js';
+import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
+import {
+  createPlayer,
+  cyclePlayerColor,
+  renderPlayer,
+  updatePlayer,
+} from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStagePreview(ctx, timeSec = 0) {
+function drawStage(ctx, player, timeSec) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
-
-  // Subtle Periscope Reticle Overlay
-  const cx = LOGICAL_WIDTH / 2;
-  const cy = LOGICAL_HEIGHT / 2;
-
-  ctx.save();
-  ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 48, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  renderPlayer(ctx, player, timeSec);
 }
 
 export function renderGameView() {
@@ -41,8 +31,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 4 · Chromatic Jungle'),
-    el('span', { className: 'footer-text' }, 'Glowing Vines · Crystals · Atmospheric Lighting'),
+    el('span', { className: 'badge' }, 'Phase 5 · Player Periscope'),
+    el('span', { className: 'footer-text' }, 'WASD/Arrows: Move · Space/E: Periscope · Q/1-3: Color'),
   );
 
   const shell = el('section', { className: 'container stage-shell' }, hud, frame);
@@ -50,14 +40,61 @@ export function renderGameView() {
   // Initialize after DOM attachment and start animation loop
   requestAnimationFrame(() => {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
-    const startMs = performance.now();
+    const player = createPlayer();
+    const pressedCodes = new Set();
+    let pointerPos = null;
+    let lastMs = performance.now();
+    const startMs = lastMs;
+
+    function onKeyDown(event) {
+      const action = resolveKeyAction(event.code);
+      if (!action) return;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(event.code)) {
+        event.preventDefault();
+      }
+      if (!pressedCodes.has(event.code)) {
+        if (action === 'togglePeriscope') player.periscopeExtended = !player.periscopeExtended;
+        if (action === 'cycleColorNext') cyclePlayerColor(player);
+        if (action === 'selectEmerald') player.color = 'emerald';
+        if (action === 'selectAmber') player.color = 'amber';
+        if (action === 'selectCobalt') player.color = 'cobalt';
+      }
+      pressedCodes.add(event.code);
+    }
+
+    function onKeyUp(event) {
+      pressedCodes.delete(event.code);
+    }
+
+    function onPointerMove(event) {
+      pointerPos = controller.clientToLogical(event.clientX, event.clientY);
+    }
+
+    function onPointerDown(event) {
+      pointerPos = controller.clientToLogical(event.clientX, event.clientY);
+      player.periscopeExtended = !player.periscopeExtended;
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerdown', onPointerDown);
 
     function frameLoop(now) {
       if (!document.body.contains(canvas)) {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        canvas.removeEventListener('pointermove', onPointerMove);
+        canvas.removeEventListener('pointerdown', onPointerDown);
         controller.destroy();
         return;
       }
-      drawStagePreview(controller.ctx, (now - startMs) / 1000);
+
+      const dt = Math.min(0.05, (now - lastMs) / 1000);
+      lastMs = now;
+
+      updatePlayer(player, dt, pressedCodes, pointerPos);
+      drawStage(controller.ctx, player, (now - startMs) / 1000);
       requestAnimationFrame(frameLoop);
     }
 
