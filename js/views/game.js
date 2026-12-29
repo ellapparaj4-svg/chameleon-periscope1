@@ -5,7 +5,12 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/ca
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
-import { createSentries, renderSentries, updateSentries } from '../game/sentry.js';
+import {
+  createSentries,
+  evaluateSentryThreat,
+  renderSentries,
+  updateSentries,
+} from '../game/sentry.js';
 import { showToast } from '../components/toast.js';
 import {
   createPlayer,
@@ -15,12 +20,33 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, timeSec) {
+function drawStage(ctx, player, sentries, timeSec, threat) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
   renderSentries(ctx, sentries, timeSec);
   renderPlayer(ctx, player, timeSec);
+
+  if (threat.isDetected || threat.contactFlash > 0) {
+    ctx.save();
+    const alpha = threat.contactFlash > 0 ? 0.45 * threat.contactFlash : 0.22 + 0.1 * Math.sin(timeSec * 10);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(1, alpha + 0.35)})`;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, LOGICAL_WIDTH - 8, LOGICAL_HEIGHT - 8);
+
+    ctx.fillStyle = `rgba(239, 68, 68, ${alpha * 0.45})`;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    ctx.fillStyle = '#fecaca';
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      threat.contactFlash > 0 ? 'SENTRY CONTACT! EVADE!' : 'DETECTED BY SENTRY · SHIFT PIGMENT!',
+      LOGICAL_WIDTH / 2,
+      28,
+    );
+    ctx.restore();
+  }
 }
 
 export function renderGameView() {
@@ -36,8 +62,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 9 · Patrolling Sentries'),
-    el('span', { className: 'footer-text' }, 'Avoid Sentry Cones · Match Zone Pigment for Stealth'),
+    el('span', { className: 'badge' }, 'Phase 10 · Enemy Detection'),
+    el('span', { className: 'footer-text' }, 'Avoid Sentry Contact & Vision Cones'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -62,6 +88,9 @@ export function renderGameView() {
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
+    let alertCooldown = 0;
+    let contactCooldown = 0;
+    let contactFlash = 0;
     let lastMs = performance.now();
     const startMs = lastMs;
 
@@ -139,6 +168,20 @@ export function renderGameView() {
       updatePlayer(player, dt, pressedCodes, pointerPos);
       updateSentries(sentries, player, dt, timeSec);
 
+      alertCooldown = Math.max(0, alertCooldown - dt);
+      contactCooldown = Math.max(0, contactCooldown - dt);
+      contactFlash = Math.max(0, contactFlash - dt * 2.2);
+
+      const { contactedSentry, isDetected } = evaluateSentryThreat(player, sentries);
+      if (contactedSentry && contactCooldown <= 0) {
+        contactCooldown = 1.6;
+        contactFlash = 1;
+        showToast(`Sentry contact! ${contactedSentry.id} hit you!`);
+      } else if (isDetected && alertCooldown <= 0) {
+        alertCooldown = 2.4;
+        showToast('Detected by sentry! Shift pigment or move out of range.');
+      }
+
       const entered = checkCorridorEntry(player);
       if (entered && entered.id !== lastCorridorId) {
         lastCorridorId = entered.id;
@@ -151,7 +194,7 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, sentries, timeSec);
+      drawStage(controller.ctx, player, sentries, timeSec, { isDetected, contactFlash });
       requestAnimationFrame(frameLoop);
     }
 

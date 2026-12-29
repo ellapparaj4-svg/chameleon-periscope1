@@ -3,7 +3,7 @@
  * Supports distinct patrol patterns (horizontal, vertical, circular)
  * and varied movement speeds, with camouflage-aware detection.
  */
-import { isPlayerDetected } from './collision.js';
+import { checkCircleCollision, isPlayerDetected } from './collision.js';
 import { SPECTRUM_PALETTE } from './player.js';
 
 export function createSentries() {
@@ -17,6 +17,7 @@ export function createSentries() {
       speed: 95,
       x: 250,
       y: 265,
+      radius: 16,
       angle: 0,
       visionRange: 145,
       zoneColor: 'emerald',
@@ -31,6 +32,7 @@ export function createSentries() {
       speed: 135,
       x: 520,
       y: 310,
+      radius: 16,
       angle: Math.PI / 2,
       visionRange: 165,
       zoneColor: 'amber',
@@ -45,6 +47,7 @@ export function createSentries() {
       speed: 1.65, // radians/sec
       x: 820,
       y: 280,
+      radius: 16,
       angle: 0,
       visionRange: 155,
       zoneColor: 'cobalt',
@@ -80,6 +83,25 @@ export function updateSentries(sentries, player, dt, timeSec) {
 
     sentry.alerted = isPlayerDetected(player, sentry);
   }
+}
+
+/**
+ * Detect physical contact with any sentry and list alerted sentries.
+ * @param {{ x: number, y: number, radius: number }} player
+ * @param {Array} sentries
+ */
+export function evaluateSentryThreat(player, sentries) {
+  let contactedSentry = null;
+  let isDetected = false;
+
+  for (const sentry of sentries) {
+    if (sentry.alerted) isDetected = true;
+    if (!contactedSentry && checkCircleCollision(player, sentry)) {
+      contactedSentry = sentry;
+    }
+  }
+
+  return { contactedSentry, isDetected };
 }
 
 export function renderSentries(ctx, sentries, timeSec) {
