@@ -4,6 +4,7 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/canvas.js';
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
+import { renderCorridors } from '../game/pigment.js';
 import {
   createPlayer,
   cyclePlayerColor,
@@ -15,6 +16,7 @@ import { el } from '../utils/dom.js';
 function drawStage(ctx, player, timeSec) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
+  renderCorridors(ctx, player, timeSec);
   renderPlayer(ctx, player, timeSec);
 }
 
@@ -31,8 +33,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 6 · Periscope Rotation'),
-    el('span', { className: 'footer-text' }, 'A/D or Arrows: Rotate · Mouse: Aim · Touch: On-Screen Controls'),
+    el('span', { className: 'badge' }, 'Phase 7 · Pigment Shifting'),
+    el('span', { className: 'footer-text' }, 'Shift Pigment (Q or 1/2/3) to Reveal Hidden Corridors'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
