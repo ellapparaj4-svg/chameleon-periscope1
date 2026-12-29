@@ -4,6 +4,11 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/canvas.js';
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
+import {
+  createCrystalPayload,
+  renderCrystalPayload,
+  updateCrystalPayload,
+} from '../game/payload.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -20,10 +25,11 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, timeSec, threat) {
+function drawStage(ctx, player, sentries, payload, timeSec, threat) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
+  renderCrystalPayload(ctx, payload, timeSec);
   renderSentries(ctx, sentries, timeSec);
   renderPlayer(ctx, player, timeSec);
 
@@ -62,8 +68,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 10 · Enemy Detection'),
-    el('span', { className: 'footer-text' }, 'Avoid Sentry Contact & Vision Cones'),
+    el('span', { className: 'badge' }, 'Phase 11 · Crystal Payload'),
+    el('span', { className: 'footer-text' }, 'Escort the Fragile Crystal Payload Through the Jungle'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -85,6 +91,7 @@ export function renderGameView() {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
     const player = createPlayer();
     const sentries = createSentries();
+    const payload = createCrystalPayload();
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
@@ -166,6 +173,7 @@ export function renderGameView() {
       const timeSec = (now - startMs) / 1000;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
+      updateCrystalPayload(payload, dt, player);
       updateSentries(sentries, player, dt, timeSec);
 
       alertCooldown = Math.max(0, alertCooldown - dt);
@@ -194,7 +202,7 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, sentries, timeSec, { isDetected, contactFlash });
+      drawStage(controller.ctx, player, sentries, payload, timeSec, { isDetected, contactFlash });
       requestAnimationFrame(frameLoop);
     }
 
