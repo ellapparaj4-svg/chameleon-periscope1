@@ -13,6 +13,7 @@ export const HIDDEN_CORRIDORS = [
     width: 210,
     height: 76,
     requiredPigment: 'emerald',
+    safety: 'safe',
     label: 'Emerald Canopy Passage',
   },
   {
@@ -22,6 +23,7 @@ export const HIDDEN_CORRIDORS = [
     width: 210,
     height: 76,
     requiredPigment: 'amber',
+    safety: 'danger',
     label: 'Amber Crystal Tunnel',
   },
   {
@@ -31,9 +33,25 @@ export const HIDDEN_CORRIDORS = [
     width: 210,
     height: 76,
     requiredPigment: 'cobalt',
+    safety: 'safe',
     label: 'Cobalt Mist Vault',
   },
 ];
+
+export function checkCorridorEntry(player) {
+  for (const corridor of HIDDEN_CORRIDORS) {
+    if (player.color !== corridor.requiredPigment) continue;
+    const inside =
+      player.x >= corridor.x &&
+      player.x <= corridor.x + corridor.width &&
+      player.y >= corridor.y &&
+      player.y <= corridor.y + corridor.height;
+    if (inside) {
+      return corridor;
+    }
+  }
+  return null;
+}
 
 function isPlayerNearCorridor(player, corridor) {
   const cx = Math.max(corridor.x, Math.min(player.x, corridor.x + corridor.width));
@@ -83,7 +101,27 @@ export function renderCorridors(ctx, player, timeSec) {
       ctx.fillStyle = '#f8fafc';
       ctx.font = '600 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`REVEALED · ${corridor.label}`, corridor.x + corridor.width / 2, corridor.y - 8);
+      const statusTag =
+        corridor.safety === 'safe'
+          ? 'SAFE PATH · ENTER'
+          : player.periscopeExtended
+            ? 'DANGER · AVOID'
+            : 'REVEALED · SCAN WITH SCOPE';
+      ctx.fillText(`${statusTag} · ${corridor.label}`, corridor.x + corridor.width / 2, corridor.y - 8);
+
+      // Glowing safe-path beacon or danger warning indicator
+      if (corridor.safety === 'safe') {
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(corridor.x + corridor.width - 22, corridor.y + corridor.height / 2, 8 + Math.sin(timeSec * 5) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (player.periscopeExtended) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.beginPath();
+        ctx.roundRect(corridor.x + 6, corridor.y + 6, corridor.width - 12, corridor.height - 12, 8);
+        ctx.fill();
+      }
     } else {
       // Incorrect pigment: veiled/locked corridor
       const showMismatch = isNear || player.periscopeExtended;

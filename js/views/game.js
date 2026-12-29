@@ -4,7 +4,8 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/canvas.js';
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
-import { renderCorridors } from '../game/pigment.js';
+import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
+import { showToast } from '../components/toast.js';
 import {
   createPlayer,
   cyclePlayerColor,
@@ -33,8 +34,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 7 · Pigment Shifting'),
-    el('span', { className: 'footer-text' }, 'Shift Pigment (Q or 1/2/3) to Reveal Hidden Corridors'),
+    el('span', { className: 'badge' }, 'Phase 8 · Corridor Detection'),
+    el('span', { className: 'footer-text' }, 'Scan with Scope (Space/E) · Enter Safe Glowing Paths'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -57,6 +58,7 @@ export function renderGameView() {
     const player = createPlayer();
     const pressedCodes = new Set();
     let pointerPos = null;
+    let lastCorridorId = null;
     let lastMs = performance.now();
     const startMs = lastMs;
 
@@ -131,6 +133,19 @@ export function renderGameView() {
       lastMs = now;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
+
+      const entered = checkCorridorEntry(player);
+      if (entered && entered.id !== lastCorridorId) {
+        lastCorridorId = entered.id;
+        showToast(
+          entered.safety === 'safe'
+            ? `Safe path cleared: ${entered.label}!`
+            : `Danger! ${entered.label} is hazardous!`,
+        );
+      } else if (!entered) {
+        lastCorridorId = null;
+      }
+
       drawStage(controller.ctx, player, (now - startMs) / 1000);
       requestAnimationFrame(frameLoop);
     }
