@@ -35,6 +35,8 @@ import {
   updateLevel2,
 } from '../game/level2.js';
 import { createHudBar } from '../game/hud.js';
+import { createGameOverlay } from '../game/overlay.js';
+import { navigate } from '../core/router.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -79,7 +81,7 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 17 · Game HUD'),
+    el('span', { className: 'badge' }, 'Phase 18 · Win & Lose System'),
     el('div', { className: 'actions' }, level1Btn, level2Btn),
   );
 
@@ -103,10 +105,11 @@ export function renderGameView() {
   requestAnimationFrame(() => {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
     let activeLevel = 2;
-    const player = createPlayer();
-    const level1 = createLevel1State(player.aimAngle);
-    const level2 = createLevel2State();
-    const timing = createTimingChallenge();
+    let gameStatus = 'playing'; // 'playing' | 'won' | 'lost'
+    let player = createPlayer();
+    let level1 = createLevel1State(player.aimAngle);
+    let level2 = createLevel2State();
+    let timing = createTimingChallenge();
     const pressedCodes = new Set();
     let pointerPos = null;
     let level1ToastShown = false;
@@ -116,6 +119,34 @@ export function renderGameView() {
     let timeRemaining = 90;
     let hitCooldown = 0;
     let lastMs = performance.now();
+
+    const overlay = createGameOverlay({
+      onRestart: () => resetGame(activeLevel),
+      onNextLevel: () => {
+        activeLevel = 2;
+        level2Btn.className = 'btn btn-primary';
+        level1Btn.className = 'btn btn-secondary';
+        resetGame(2);
+      },
+      onMainMenu: () => navigate('/'),
+    });
+    frame.append(overlay.root);
+
+    function resetGame(targetLevel) {
+      activeLevel = targetLevel;
+      gameStatus = 'playing';
+      player = createPlayer();
+      level1 = createLevel1State(player.aimAngle);
+      level2 = createLevel2State();
+      timing = createTimingChallenge();
+      level1ToastShown = false;
+      level2ToastShown = false;
+      score = 0;
+      lives = 3;
+      timeRemaining = 90;
+      hitCooldown = 0;
+      overlay.hide();
+    }
     const startMs = lastMs;
 
     function onKeyDown(event) {
@@ -171,16 +202,16 @@ export function renderGameView() {
     colorBtn.addEventListener('click', () => cyclePlayerColor(player));
 
     level1Btn.addEventListener('click', () => {
-      activeLevel = 1;
       level1Btn.className = 'btn btn-primary';
       level2Btn.className = 'btn btn-secondary';
+      resetGame(1);
       showToast('Switched to Level 1 (Tutorial).');
     });
 
     level2Btn.addEventListener('click', () => {
-      activeLevel = 2;
       level2Btn.className = 'btn btn-primary';
       level1Btn.className = 'btn btn-secondary';
+      resetGame(2);
       showToast('Switched to Level 2 (Dual-Lane).');
     });
 
@@ -202,59 +233,77 @@ export function renderGameView() {
       const dt = Math.min(0.05, (now - lastMs) / 1000);
       lastMs = now;
       const timeSec = (now - startMs) / 1000;
-      timeRemaining = Math.max(0, timeRemaining - dt);
-      hitCooldown = Math.max(0, hitCooldown - dt);
 
-      updatePlayer(player, dt, pressedCodes, pointerPos);
-      if (activeLevel === 1) {
-        updateLevel1(level1, player, timeSec);
-        const timingResult = updateTimingChallenge(timing, dt, player);
-        if (timingResult === 'success') {
-          score += 100;
-          showToast(`Timed sync complete! Streak: ${timing.streak}`);
-        } else if (timingResult === 'missed') {
-          showToast('Timed sync missed! Watch the countdown.');
+      if (gameStatus === 'playing') {
+        timeRemaining = Math.max(0, timeRemaining - dt);
+        hitCooldown = Math.max(0, hitCooldown - dt);
+
+        updatePlayer(player, dt, pressedCodes, pointerPos);
+        if (activeLevel === 1) {
+          updateLevel1(level1, player, timeSec);
+          const timingResult = updateTimingChallenge(timing, dt, player);
+          if (timingResult === 'success') {
+            score += 100;
+            showToast(`Timed sync complete! Streak: ${timing.streak}`);
+          } else if (timingResult === 'missed') {
+            showToast('Timed sync missed! Watch the countdown.');
+          }
+
+          if (level1.completed && !level1ToastShown) {
+            level1ToastShown = true;
+            score += 500;
+            gameStatus = 'won';
+            overlay.showWin({ level: 1, score, hasNextLevel: true });
+          }
+        } else {
+          const res = updateLevel2(level2, player, dt, pressedCodes, timeSec);
+          if (res.timingResult === 'success') {
+            score += 150;
+            showToast(`Fast sync! Streak: ${level2.timing.streak}`);
+          }
+          if ((res.contactedSentry || res.caughtByEye) && hitCooldown <= 0) {
+            hitCooldown = 1.8;
+            lives = Math.max(0, lives - 1);
+            showToast(`Hazard hit! Lives remaining: ${lives}`);
+          }
+          if (level2.completed && !level2ToastShown) {
+            level2ToastShown = true;
+            score += 750;
+            gameStatus = 'won';
+            overlay.showWin({ level: 2, score, hasNextLevel: false });
+          }
         }
 
-        if (level1.completed && !level1ToastShown) {
-          level1ToastShown = true;
-          score += 500;
-          showToast('Level 1 Complete! Tutorial mastered.');
+        const stability = activeLevel === 1 ? 100 : level2.beam.stability;
+        const progress =
+          activeLevel === 1
+            ? level1.completed
+              ? 100
+              : (level1.step / 4) * 100
+            : (level2.clearedCorridors.size / 2) * 100;
+
+        if (gameStatus === 'playing') {
+          if (lives <= 0) {
+            gameStatus = 'lost';
+            overlay.showLose({ level: activeLevel, score, reason: 'Out of Lives' });
+          } else if (timeRemaining <= 0) {
+            gameStatus = 'lost';
+            overlay.showLose({ level: activeLevel, score, reason: 'Time Expired' });
+          } else if (stability <= 0) {
+            gameStatus = 'lost';
+            overlay.showLose({ level: activeLevel, score, reason: 'Crystal Shattered' });
+          }
         }
-      } else {
-        const res = updateLevel2(level2, player, dt, pressedCodes, timeSec);
-        if (res.timingResult === 'success') {
-          score += 150;
-          showToast(`Fast sync! Streak: ${level2.timing.streak}`);
-        }
-        if ((res.contactedSentry || res.caughtByEye) && hitCooldown <= 0) {
-          hitCooldown = 1.8;
-          lives = Math.max(0, lives - 1);
-          showToast(`Hazard hit! Lives remaining: ${lives}`);
-        }
-        if (level2.completed && !level2ToastShown) {
-          level2ToastShown = true;
-          score += 750;
-          showToast('Level 2 Complete! Dual-lane challenge cleared!');
-        }
+
+        hudBar.update({
+          level: activeLevel,
+          score,
+          lives,
+          timeRemaining,
+          stability,
+          progress,
+        });
       }
-
-      const stability = activeLevel === 1 ? 100 : level2.beam.stability;
-      const progress =
-        activeLevel === 1
-          ? level1.completed
-            ? 100
-            : (level1.step / 4) * 100
-          : (level2.clearedCorridors.size / 2) * 100;
-
-      hudBar.update({
-        level: activeLevel,
-        score,
-        lives,
-        timeRemaining,
-        stability,
-        progress,
-      });
 
       drawStage(controller.ctx, player, activeLevel, level1, level2, timing, timeSec);
       requestAnimationFrame(frameLoop);
