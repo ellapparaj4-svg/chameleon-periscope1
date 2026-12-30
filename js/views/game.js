@@ -36,6 +36,8 @@ import {
 } from '../game/level2.js';
 import { createHudBar } from '../game/hud.js';
 import { createGameOverlay } from '../game/overlay.js';
+import { createAudioController } from '../game/audio.js';
+import { SPECTRUM_PALETTE } from '../game/player.js';
 import { navigate } from '../core/router.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
@@ -53,7 +55,7 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, activeLevel, level1, level2, timing, timeSec) {
+function drawStage(ctx, player, activeLevel, level1, level2, timing, timeSec, pigmentRipple) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   if (activeLevel === 1) {
@@ -63,6 +65,20 @@ function drawStage(ctx, player, activeLevel, level1, level2, timing, timeSec) {
     renderLevel2(ctx, level2, player, timeSec);
   }
   renderPlayer(ctx, player, timeSec);
+
+  // Glowing pigment-shift ripple transition effect
+  if (pigmentRipple > 0) {
+    const palette = SPECTRUM_PALETTE[player.color] || SPECTRUM_PALETTE.emerald;
+    const radius = (1 - pigmentRipple) * 110 + 24;
+    ctx.save();
+    ctx.strokeStyle = palette.primary;
+    ctx.globalAlpha = pigmentRipple * 0.75;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function renderGameView() {
@@ -75,14 +91,27 @@ export function renderGameView() {
   const aspectBox = el('div', { className: 'canvas-aspect' }, canvas);
   const frame = el('div', { className: 'canvas-frame' }, aspectBox);
 
+  const audio = createAudioController();
   const level1Btn = el('button', { type: 'button', className: 'btn btn-secondary' }, 'Level 1 (Tutorial)');
   const level2Btn = el('button', { type: 'button', className: 'btn btn-primary' }, 'Level 2 (Dual-Lane)');
+  const muteBtn = el(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-ghost',
+      onClick: () => {
+        const isMuted = audio.toggleMute();
+        muteBtn.textContent = isMuted ? '🔇 Muted' : '🔊 Audio';
+      },
+    },
+    audio.isMuted() ? '🔇 Muted' : '🔊 Audio',
+  );
 
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 18 · Win & Lose System'),
-    el('div', { className: 'actions' }, level1Btn, level2Btn),
+    el('span', { className: 'badge' }, 'Phase 19 · Audio & FX'),
+    el('div', { className: 'actions' }, level1Btn, level2Btn, muteBtn),
   );
 
   const hudBar = createHudBar();
@@ -118,6 +147,7 @@ export function renderGameView() {
     let lives = 3;
     let timeRemaining = 90;
     let hitCooldown = 0;
+    let pigmentRipple = 0;
     let lastMs = performance.now();
 
     const overlay = createGameOverlay({
@@ -150,17 +180,37 @@ export function renderGameView() {
     const startMs = lastMs;
 
     function onKeyDown(event) {
+      audio.startMusic();
       const action = resolveKeyAction(event.code);
       if (!action) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(event.code)) {
         event.preventDefault();
       }
       if (!pressedCodes.has(event.code)) {
-        if (action === 'togglePeriscope') player.periscopeExtended = !player.periscopeExtended;
-        if (action === 'cycleColorNext') cyclePlayerColor(player);
-        if (action === 'selectEmerald') player.color = 'emerald';
-        if (action === 'selectAmber') player.color = 'amber';
-        if (action === 'selectCobalt') player.color = 'cobalt';
+        if (action === 'togglePeriscope') {
+          player.periscopeExtended = !player.periscopeExtended;
+          audio.playSfx('scope');
+        }
+        if (action === 'cycleColorNext') {
+          cyclePlayerColor(player);
+          pigmentRipple = 1;
+          audio.playSfx('pigment');
+        }
+        if (action === 'selectEmerald') {
+          player.color = 'emerald';
+          pigmentRipple = 1;
+          audio.playSfx('pigment');
+        }
+        if (action === 'selectAmber') {
+          player.color = 'amber';
+          pigmentRipple = 1;
+          audio.playSfx('pigment');
+        }
+        if (action === 'selectCobalt') {
+          player.color = 'cobalt';
+          pigmentRipple = 1;
+          audio.playSfx('pigment');
+        }
       }
       if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code)) {
         pointerPos = null;
@@ -177,8 +227,10 @@ export function renderGameView() {
     }
 
     function onPointerDown(event) {
+      audio.startMusic();
       pointerPos = controller.clientToLogical(event.clientX, event.clientY);
       player.periscopeExtended = !player.periscopeExtended;
+      audio.playSfx('scope');
     }
 
     function bindHoldButton(btn, code) {
@@ -197,9 +249,16 @@ export function renderGameView() {
     bindHoldButton(rotateLeftBtn, 'TouchRotateLeft');
     bindHoldButton(rotateRightBtn, 'TouchRotateRight');
     periscopeBtn.addEventListener('click', () => {
+      audio.startMusic();
       player.periscopeExtended = !player.periscopeExtended;
+      audio.playSfx('scope');
     });
-    colorBtn.addEventListener('click', () => cyclePlayerColor(player));
+    colorBtn.addEventListener('click', () => {
+      audio.startMusic();
+      cyclePlayerColor(player);
+      pigmentRipple = 1;
+      audio.playSfx('pigment');
+    });
 
     level1Btn.addEventListener('click', () => {
       level1Btn.className = 'btn btn-primary';
@@ -226,6 +285,7 @@ export function renderGameView() {
         window.removeEventListener('keyup', onKeyUp);
         canvas.removeEventListener('pointermove', onPointerMove);
         canvas.removeEventListener('pointerdown', onPointerDown);
+        audio.destroy();
         controller.destroy();
         return;
       }
@@ -233,6 +293,7 @@ export function renderGameView() {
       const dt = Math.min(0.05, (now - lastMs) / 1000);
       lastMs = now;
       const timeSec = (now - startMs) / 1000;
+      pigmentRipple = Math.max(0, pigmentRipple - dt * 2.5);
 
       if (gameStatus === 'playing') {
         timeRemaining = Math.max(0, timeRemaining - dt);
@@ -305,7 +366,7 @@ export function renderGameView() {
         });
       }
 
-      drawStage(controller.ctx, player, activeLevel, level1, level2, timing, timeSec);
+      drawStage(controller.ctx, player, activeLevel, level1, level2, timing, timeSec, pigmentRipple);
       requestAnimationFrame(frameLoop);
     }
 
