@@ -14,6 +14,11 @@ import {
   renderCrystalPayload,
   updateCrystalPayload,
 } from '../game/payload.js';
+import {
+  createPredatorEyes,
+  renderPredatorEyes,
+  updatePredatorEyes,
+} from '../game/predatorEyes.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -30,10 +35,11 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, payload, beam, timeSec, threat) {
+function drawStage(ctx, player, sentries, payload, beam, predatorEyes, timeSec, threat) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
+  renderPredatorEyes(ctx, predatorEyes, timeSec);
   renderBalanceBeam(ctx, beam);
   renderCrystalPayload(ctx, payload, timeSec);
   renderSentries(ctx, sentries, timeSec);
@@ -74,8 +80,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 12 · Beam Balancing'),
-    el('span', { className: 'footer-text' }, 'Keep Crystal Centered on Beam (A/D, Arrows, or Touch)'),
+    el('span', { className: 'badge' }, 'Phase 13 · Predator Eyes'),
+    el('span', { className: 'footer-text' }, 'Watch for Warning Rings Before Predator Gaze Activates'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -99,6 +105,7 @@ export function renderGameView() {
     const sentries = createSentries();
     const payload = createCrystalPayload();
     const beam = createBalanceBeam();
+    const predatorEyes = createPredatorEyes();
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
@@ -183,16 +190,21 @@ export function renderGameView() {
       updateBalanceBeam(beam, dt, pressedCodes, timeSec);
       updateCrystalPayload(payload, dt, player);
       updateSentries(sentries, player, dt, timeSec);
+      const caughtByEye = updatePredatorEyes(predatorEyes, dt, player);
 
       alertCooldown = Math.max(0, alertCooldown - dt);
       contactCooldown = Math.max(0, contactCooldown - dt);
       contactFlash = Math.max(0, contactFlash - dt * 2.2);
 
       const { contactedSentry, isDetected } = evaluateSentryThreat(player, sentries);
-      if (contactedSentry && contactCooldown <= 0) {
+      if ((contactedSentry || caughtByEye) && contactCooldown <= 0) {
         contactCooldown = 1.6;
         contactFlash = 1;
-        showToast(`Sentry contact! ${contactedSentry.id} hit you!`);
+        showToast(
+          contactedSentry
+            ? `Sentry contact! ${contactedSentry.id} hit you!`
+            : `Caught in predator gaze (${caughtByEye.id})!`,
+        );
       } else if (isDetected && alertCooldown <= 0) {
         alertCooldown = 2.4;
         showToast('Detected by sentry! Shift pigment or move out of range.');
@@ -210,7 +222,10 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, sentries, payload, beam, timeSec, { isDetected, contactFlash });
+      drawStage(controller.ctx, player, sentries, payload, beam, predatorEyes, timeSec, {
+        isDetected,
+        contactFlash,
+      });
       requestAnimationFrame(frameLoop);
     }
 
