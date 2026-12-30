@@ -24,6 +24,11 @@ import {
   renderTimingHUD,
   updateTimingChallenge,
 } from '../game/timing.js';
+import {
+  createLevel1State,
+  renderLevel1,
+  updateLevel1,
+} from '../game/level1.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -40,37 +45,12 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, payload, beam, predatorEyes, timing, timeSec, threat) {
+function drawStage(ctx, player, level1, timing, timeSec) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
-  renderCorridors(ctx, player, timeSec);
-  renderPredatorEyes(ctx, predatorEyes, timeSec);
-  renderBalanceBeam(ctx, beam);
-  renderCrystalPayload(ctx, payload, timeSec);
-  renderSentries(ctx, sentries, timeSec);
+  renderLevel1(ctx, level1, player, timeSec);
   renderPlayer(ctx, player, timeSec);
   renderTimingHUD(ctx, timing);
-
-  if (threat.isDetected || threat.contactFlash > 0) {
-    ctx.save();
-    const alpha = threat.contactFlash > 0 ? 0.45 * threat.contactFlash : 0.22 + 0.1 * Math.sin(timeSec * 10);
-    ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(1, alpha + 0.35)})`;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, LOGICAL_WIDTH - 8, LOGICAL_HEIGHT - 8);
-
-    ctx.fillStyle = `rgba(239, 68, 68, ${alpha * 0.45})`;
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-    ctx.fillStyle = '#fecaca';
-    ctx.font = '700 14px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      threat.contactFlash > 0 ? 'SENTRY CONTACT! EVADE!' : 'DETECTED BY SENTRY · SHIFT PIGMENT!',
-      LOGICAL_WIDTH / 2,
-      28,
-    );
-    ctx.restore();
-  }
 }
 
 export function renderGameView() {
@@ -86,8 +66,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 14 · Timing Challenges'),
-    el('span', { className: 'footer-text' }, 'Complete Periscope Sync Prompts Before Countdown Ends'),
+    el('span', { className: 'badge' }, 'Phase 15 · Level 1 (Tutorial)'),
+    el('span', { className: 'footer-text' }, 'Follow the Guided Instructions on Screen'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -108,17 +88,11 @@ export function renderGameView() {
   requestAnimationFrame(() => {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
     const player = createPlayer();
-    const sentries = createSentries();
-    const payload = createCrystalPayload();
-    const beam = createBalanceBeam();
-    const predatorEyes = createPredatorEyes();
+    const level1 = createLevel1State(player.aimAngle);
     const timing = createTimingChallenge();
     const pressedCodes = new Set();
     let pointerPos = null;
-    let lastCorridorId = null;
-    let alertCooldown = 0;
-    let contactCooldown = 0;
-    let contactFlash = 0;
+    let level1ToastShown = false;
     let lastMs = performance.now();
     const startMs = lastMs;
 
@@ -194,10 +168,7 @@ export function renderGameView() {
       const timeSec = (now - startMs) / 1000;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
-      updateBalanceBeam(beam, dt, pressedCodes, timeSec);
-      updateCrystalPayload(payload, dt, player);
-      updateSentries(sentries, player, dt, timeSec);
-      const caughtByEye = updatePredatorEyes(predatorEyes, dt, player);
+      updateLevel1(level1, player, timeSec);
       const timingResult = updateTimingChallenge(timing, dt, player);
       if (timingResult === 'success') {
         showToast(`Timed sync complete! Streak: ${timing.streak}`);
@@ -205,40 +176,12 @@ export function renderGameView() {
         showToast('Timed sync missed! Watch the countdown.');
       }
 
-      alertCooldown = Math.max(0, alertCooldown - dt);
-      contactCooldown = Math.max(0, contactCooldown - dt);
-      contactFlash = Math.max(0, contactFlash - dt * 2.2);
-
-      const { contactedSentry, isDetected } = evaluateSentryThreat(player, sentries);
-      if ((contactedSentry || caughtByEye) && contactCooldown <= 0) {
-        contactCooldown = 1.6;
-        contactFlash = 1;
-        showToast(
-          contactedSentry
-            ? `Sentry contact! ${contactedSentry.id} hit you!`
-            : `Caught in predator gaze (${caughtByEye.id})!`,
-        );
-      } else if (isDetected && alertCooldown <= 0) {
-        alertCooldown = 2.4;
-        showToast('Detected by sentry! Shift pigment or move out of range.');
+      if (level1.completed && !level1ToastShown) {
+        level1ToastShown = true;
+        showToast('Level 1 Complete! Tutorial mastered.');
       }
 
-      const entered = checkCorridorEntry(player);
-      if (entered && entered.id !== lastCorridorId) {
-        lastCorridorId = entered.id;
-        showToast(
-          entered.safety === 'safe'
-            ? `Safe path cleared: ${entered.label}!`
-            : `Danger! ${entered.label} is hazardous!`,
-        );
-      } else if (!entered) {
-        lastCorridorId = null;
-      }
-
-      drawStage(controller.ctx, player, sentries, payload, beam, predatorEyes, timing, timeSec, {
-        isDetected,
-        contactFlash,
-      });
+      drawStage(controller.ctx, player, level1, timing, timeSec);
       requestAnimationFrame(frameLoop);
     }
 
