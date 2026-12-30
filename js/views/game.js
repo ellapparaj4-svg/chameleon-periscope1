@@ -165,6 +165,8 @@ export function renderGameView() {
     function resetGame(targetLevel) {
       activeLevel = targetLevel;
       gameStatus = 'playing';
+      pressedCodes.clear();
+      pointerPos = null;
       player = createPlayer();
       level1 = createLevel1State(player.aimAngle);
       level2 = createLevel2State();
@@ -175,6 +177,7 @@ export function renderGameView() {
       lives = 3;
       timeRemaining = 90;
       hitCooldown = 0;
+      pigmentRipple = 0;
       overlay.hide();
     }
     const startMs = lastMs;

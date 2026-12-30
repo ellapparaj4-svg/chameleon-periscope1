@@ -217,14 +217,30 @@ function drawSporesAndAtmosphere(ctx, timeSec) {
   ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 }
 
+let cachedBackdrop = null;
+
+function getBackdropCanvas() {
+  if (cachedBackdrop) return cachedBackdrop;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = LOGICAL_WIDTH;
+  offscreen.height = LOGICAL_HEIGHT;
+  const octx = offscreen.getContext('2d');
+  if (octx) {
+    drawBackdrop(octx);
+    drawJungleFloor(octx);
+  }
+  cachedBackdrop = offscreen;
+  return cachedBackdrop;
+}
+
 /**
  * Render the complete 2D chromatic jungle environment.
+ * Static backdrop & floor are cached on an offscreen canvas for 60fps performance.
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} timeSec Elapsed time in seconds
  */
 export function renderJungleEnvironment(ctx, timeSec = 0) {
-  drawBackdrop(ctx);
-  drawJungleFloor(ctx);
+  ctx.drawImage(getBackdropCanvas(), 0, 0);
   drawGlowingVines(ctx, timeSec);
   drawCrystals(ctx, timeSec);
   drawColorfulPlants(ctx, timeSec);
