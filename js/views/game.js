@@ -19,6 +19,11 @@ import {
   renderPredatorEyes,
   updatePredatorEyes,
 } from '../game/predatorEyes.js';
+import {
+  createTimingChallenge,
+  renderTimingHUD,
+  updateTimingChallenge,
+} from '../game/timing.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -35,7 +40,7 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, payload, beam, predatorEyes, timeSec, threat) {
+function drawStage(ctx, player, sentries, payload, beam, predatorEyes, timing, timeSec, threat) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
@@ -44,6 +49,7 @@ function drawStage(ctx, player, sentries, payload, beam, predatorEyes, timeSec, 
   renderCrystalPayload(ctx, payload, timeSec);
   renderSentries(ctx, sentries, timeSec);
   renderPlayer(ctx, player, timeSec);
+  renderTimingHUD(ctx, timing);
 
   if (threat.isDetected || threat.contactFlash > 0) {
     ctx.save();
@@ -80,8 +86,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 13 · Predator Eyes'),
-    el('span', { className: 'footer-text' }, 'Watch for Warning Rings Before Predator Gaze Activates'),
+    el('span', { className: 'badge' }, 'Phase 14 · Timing Challenges'),
+    el('span', { className: 'footer-text' }, 'Complete Periscope Sync Prompts Before Countdown Ends'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -106,6 +112,7 @@ export function renderGameView() {
     const payload = createCrystalPayload();
     const beam = createBalanceBeam();
     const predatorEyes = createPredatorEyes();
+    const timing = createTimingChallenge();
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
@@ -191,6 +198,12 @@ export function renderGameView() {
       updateCrystalPayload(payload, dt, player);
       updateSentries(sentries, player, dt, timeSec);
       const caughtByEye = updatePredatorEyes(predatorEyes, dt, player);
+      const timingResult = updateTimingChallenge(timing, dt, player);
+      if (timingResult === 'success') {
+        showToast(`Timed sync complete! Streak: ${timing.streak}`);
+      } else if (timingResult === 'missed') {
+        showToast('Timed sync missed! Watch the countdown.');
+      }
 
       alertCooldown = Math.max(0, alertCooldown - dt);
       contactCooldown = Math.max(0, contactCooldown - dt);
@@ -222,7 +235,7 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, sentries, payload, beam, predatorEyes, timeSec, {
+      drawStage(controller.ctx, player, sentries, payload, beam, predatorEyes, timing, timeSec, {
         isDetected,
         contactFlash,
       });
