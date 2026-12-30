@@ -5,6 +5,11 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, setupResponsiveCanvas } from '../game/ca
 import { resolveKeyAction } from '../game/controls.js';
 import { renderJungleEnvironment } from '../game/environment.js';
 import {
+  createBalanceBeam,
+  renderBalanceBeam,
+  updateBalanceBeam,
+} from '../game/beam.js';
+import {
   createCrystalPayload,
   renderCrystalPayload,
   updateCrystalPayload,
@@ -25,10 +30,11 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, sentries, payload, timeSec, threat) {
+function drawStage(ctx, player, sentries, payload, beam, timeSec, threat) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
   renderCorridors(ctx, player, timeSec);
+  renderBalanceBeam(ctx, beam);
   renderCrystalPayload(ctx, payload, timeSec);
   renderSentries(ctx, sentries, timeSec);
   renderPlayer(ctx, player, timeSec);
@@ -68,8 +74,8 @@ export function renderGameView() {
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 11 · Crystal Payload'),
-    el('span', { className: 'footer-text' }, 'Escort the Fragile Crystal Payload Through the Jungle'),
+    el('span', { className: 'badge' }, 'Phase 12 · Beam Balancing'),
+    el('span', { className: 'footer-text' }, 'Keep Crystal Centered on Beam (A/D, Arrows, or Touch)'),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -92,6 +98,7 @@ export function renderGameView() {
     const player = createPlayer();
     const sentries = createSentries();
     const payload = createCrystalPayload();
+    const beam = createBalanceBeam();
     const pressedCodes = new Set();
     let pointerPos = null;
     let lastCorridorId = null;
@@ -173,6 +180,7 @@ export function renderGameView() {
       const timeSec = (now - startMs) / 1000;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
+      updateBalanceBeam(beam, dt, pressedCodes, timeSec);
       updateCrystalPayload(payload, dt, player);
       updateSentries(sentries, player, dt, timeSec);
 
@@ -202,7 +210,7 @@ export function renderGameView() {
         lastCorridorId = null;
       }
 
-      drawStage(controller.ctx, player, sentries, payload, timeSec, { isDetected, contactFlash });
+      drawStage(controller.ctx, player, sentries, payload, beam, timeSec, { isDetected, contactFlash });
       requestAnimationFrame(frameLoop);
     }
 
