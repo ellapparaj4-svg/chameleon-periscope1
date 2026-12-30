@@ -29,6 +29,11 @@ import {
   renderLevel1,
   updateLevel1,
 } from '../game/level1.js';
+import {
+  createLevel2State,
+  renderLevel2,
+  updateLevel2,
+} from '../game/level2.js';
 import { checkCorridorEntry, renderCorridors } from '../game/pigment.js';
 import {
   createSentries,
@@ -45,12 +50,16 @@ import {
 } from '../game/player.js';
 import { el } from '../utils/dom.js';
 
-function drawStage(ctx, player, level1, timing, timeSec) {
+function drawStage(ctx, player, activeLevel, level1, level2, timing, timeSec) {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   renderJungleEnvironment(ctx, timeSec);
-  renderLevel1(ctx, level1, player, timeSec);
+  if (activeLevel === 1) {
+    renderLevel1(ctx, level1, player, timeSec);
+    renderTimingHUD(ctx, timing);
+  } else {
+    renderLevel2(ctx, level2, player, timeSec);
+  }
   renderPlayer(ctx, player, timeSec);
-  renderTimingHUD(ctx, timing);
 }
 
 export function renderGameView() {
@@ -63,11 +72,14 @@ export function renderGameView() {
   const aspectBox = el('div', { className: 'canvas-aspect' }, canvas);
   const frame = el('div', { className: 'canvas-frame' }, aspectBox);
 
+  const level1Btn = el('button', { type: 'button', className: 'btn btn-secondary' }, 'Level 1 (Tutorial)');
+  const level2Btn = el('button', { type: 'button', className: 'btn btn-primary' }, 'Level 2 (Dual-Lane)');
+
   const hud = el(
     'div',
     { className: 'stage-hud' },
-    el('span', { className: 'badge' }, 'Phase 15 · Level 1 (Tutorial)'),
-    el('span', { className: 'footer-text' }, 'Follow the Guided Instructions on Screen'),
+    el('span', { className: 'badge' }, 'Phase 16 · Level 2 Dual-Lane'),
+    el('div', { className: 'actions' }, level1Btn, level2Btn),
   );
 
   const rotateLeftBtn = el('button', { type: 'button', className: 'touch-btn', 'aria-label': 'Rotate periscope left' }, '⟲ Left');
@@ -87,12 +99,15 @@ export function renderGameView() {
   // Initialize after DOM attachment and start animation loop
   requestAnimationFrame(() => {
     const controller = setupResponsiveCanvas(canvas, aspectBox);
+    let activeLevel = 2;
     const player = createPlayer();
     const level1 = createLevel1State(player.aimAngle);
+    const level2 = createLevel2State();
     const timing = createTimingChallenge();
     const pressedCodes = new Set();
     let pointerPos = null;
     let level1ToastShown = false;
+    let level2ToastShown = false;
     let lastMs = performance.now();
     const startMs = lastMs;
 
@@ -148,6 +163,20 @@ export function renderGameView() {
     });
     colorBtn.addEventListener('click', () => cyclePlayerColor(player));
 
+    level1Btn.addEventListener('click', () => {
+      activeLevel = 1;
+      level1Btn.className = 'btn btn-primary';
+      level2Btn.className = 'btn btn-secondary';
+      showToast('Switched to Level 1 (Tutorial).');
+    });
+
+    level2Btn.addEventListener('click', () => {
+      activeLevel = 2;
+      level2Btn.className = 'btn btn-primary';
+      level1Btn.className = 'btn btn-secondary';
+      showToast('Switched to Level 2 (Dual-Lane).');
+    });
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     canvas.addEventListener('pointermove', onPointerMove);
@@ -168,20 +197,31 @@ export function renderGameView() {
       const timeSec = (now - startMs) / 1000;
 
       updatePlayer(player, dt, pressedCodes, pointerPos);
-      updateLevel1(level1, player, timeSec);
-      const timingResult = updateTimingChallenge(timing, dt, player);
-      if (timingResult === 'success') {
-        showToast(`Timed sync complete! Streak: ${timing.streak}`);
-      } else if (timingResult === 'missed') {
-        showToast('Timed sync missed! Watch the countdown.');
+      if (activeLevel === 1) {
+        updateLevel1(level1, player, timeSec);
+        const timingResult = updateTimingChallenge(timing, dt, player);
+        if (timingResult === 'success') {
+          showToast(`Timed sync complete! Streak: ${timing.streak}`);
+        } else if (timingResult === 'missed') {
+          showToast('Timed sync missed! Watch the countdown.');
+        }
+
+        if (level1.completed && !level1ToastShown) {
+          level1ToastShown = true;
+          showToast('Level 1 Complete! Tutorial mastered.');
+        }
+      } else {
+        const res = updateLevel2(level2, player, dt, pressedCodes, timeSec);
+        if (res.timingResult === 'success') {
+          showToast(`Fast sync! Streak: ${level2.timing.streak}`);
+        }
+        if (level2.completed && !level2ToastShown) {
+          level2ToastShown = true;
+          showToast('Level 2 Complete! Dual-lane challenge cleared!');
+        }
       }
 
-      if (level1.completed && !level1ToastShown) {
-        level1ToastShown = true;
-        showToast('Level 1 Complete! Tutorial mastered.');
-      }
-
-      drawStage(controller.ctx, player, level1, timing, timeSec);
+      drawStage(controller.ctx, player, activeLevel, level1, level2, timing, timeSec);
       requestAnimationFrame(frameLoop);
     }
 
